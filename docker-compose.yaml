@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # 1. Database
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: portal_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - portal_network
+
+  # 2. Cache & Queue
+  redis:
+    image: redis:alpine
+    networks:
+      - portal_network
+    ports:
+      - "6379:6379"
+
+  # 3. Backend (FastAPI)
+  backend:
+    build: ./backend
+    command: gunicorn main:app --workers 2 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - db
+      - redis
+    networks:
+      - portal_network
+
+  # 4. Frontend (Next.js)
+  frontend:
+    build: ./frontend
+    command: npm run start  # 개발시엔 npm run dev 추천
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - portal_network
+
+  # 5. Gateway (Nginx)
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"  # 외부에서 접속하는 유일한 문
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - portal_network
+
+networks:
+  portal_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
